@@ -54,7 +54,7 @@ dotnet run --project src/BlockChain/BlockChain.csproj -- 6001 Test1
 dotnet run --project src/BlockChain/BlockChain.csproj -- 6002 Test2
 ```
 
-- Single target framework `net9.0`, no multi-targeting. `RuntimeIdentifiers` is `win-x64`, see the
+- Single target framework `net10.0`, no multi-targeting. `RuntimeIdentifiers` is `win-x64`, see the
   quirks.
 - All build properties live directly in the `.csproj` file. There is **no**
   `Directory.Build.props` in this repository.
