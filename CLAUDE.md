@@ -9,9 +9,10 @@ other instances of itself over WebSockets. It follows the four c-sharpcorner art
 example, it is **not** published as a NuGet package and there is no installer: no
 `GeneratePackageOnBuild`, no push script, no setup folder. Consumers clone it and run it.
 
-One solution `src/BlockChain.sln` with exactly one project:
+One solution `src/BlockChain.sln` with exactly two projects:
 
 - `src/BlockChain/BlockChain.csproj`, `OutputType` `Exe`, the whole application.
+- `src/BlockChain.Tests/BlockChain.Tests.csproj`, MSTest, added in version 1.0.7.0.
 
 Layout inside `src/BlockChain`:
 
@@ -34,7 +35,20 @@ Layout inside `src/BlockChain`:
 - `Properties/launchSettings.json`: the single profile `BlockChain` with the arguments `6001 Test`.
   The file is tracked on purpose, it documents how to start the thing in Visual Studio.
 
-There is no test project.
+Layout inside `src/BlockChain.Tests`:
+
+- `BlockTests.cs`: mining a fresh block, the leading zeros, a difficulty of zero, the nonce, and
+  what the hash reacts to.
+- `BlockChainTests.cs`: the genesis block, a second initialization, the transaction queue, the
+  block that the queue becomes, the miner reward, the back link, `IsValid` with an untouched chain,
+  a changed transaction, a broken back link, the genesis block it does not check, and the JSON
+  roundtrip a chain survives between two nodes.
+- `ProgramTests.cs`: the menu loop of `Main`, driven through a redirected console. It covers the
+  three inputs that used to end the process and the transaction that goes into the chain.
+- `TestDataProvider.cs`: the two names from the readme, a fixed time stamp and the transaction and
+  block both test classes use.
+- `GlobalUsings.cs`: all usings of the test project, including the alias
+  `Chain = BlockChain.BlockChain`, which keeps the test code readable, see the quirks.
 
 Repository root: `README.md` (the only user documentation, with the two node sample and the links
 to the articles), `Changelog.md`, `License.txt` (MIT), `.gitattributes` and `.gitignore`. The
@@ -47,6 +61,10 @@ screenshots.
 dotnet build src/BlockChain.sln
 ```
 
+```powershell
+dotnet test src/BlockChain.sln
+```
+
 Running two nodes, which is the only way to exercise the P2P part:
 
 ```powershell
@@ -54,10 +72,10 @@ dotnet run --project src/BlockChain/BlockChain.csproj -- 6001 Test1
 dotnet run --project src/BlockChain/BlockChain.csproj -- 6002 Test2
 ```
 
-- Single target framework `net10.0`, no multi-targeting. `RuntimeIdentifiers` is `win-x64`, see the
-  quirks.
-- All build properties live directly in the `.csproj` file. There is **no**
-  `Directory.Build.props` in this repository.
+- Single target framework `net10.0` in both projects, no multi-targeting. `RuntimeIdentifiers` is
+  `win-x64` in the application project, see the quirks.
+- All build properties live directly in the two `.csproj` files and are duplicated there. There is
+  **no** `Directory.Build.props` in this repository.
 - `TreatWarningsAsErrors` is enabled, so every warning breaks the build, NuGet warnings (`NU****`)
   from restore included. A clean build reports zero warnings, keep it that way.
 - `NU1803` (HTTP source usage during restore) is the one warning suppressed via `NoWarn`. Fix
@@ -68,8 +86,14 @@ dotnet run --project src/BlockChain/BlockChain.csproj -- 6002 Test2
 - Restore needs nuget.org. If a private feed is configured globally on the machine and answers 404
   for public packages, restore fails with `NU1301`. Then build with an explicit source:
   `dotnet build src/BlockChain.sln --source https://api.nuget.org/v3/index.json`.
-- There are no automated tests. A behaviour change is verified by actually starting a node, and a
-  change to the P2P part by starting two of them. Never claim a run happened without running it.
+- Tests are MSTest, in the single test project `src/BlockChain.Tests`, which follows the same
+  package set as the sibling repositories: `Microsoft.NET.Test.Sdk`, `MSTest.TestAdapter`,
+  `MSTest.TestFramework`, `coverlet.collector` and `GitVersion.MsBuild`. `dotnet test` runs 26 tests,
+  they need no network and no free port. `ProgramTests` redirects the console and resets the static
+  members of `Program`, which is why the class is marked `[DoNotParallelize]` and why the tests must
+  never pass a real port.
+- Beyond the tests, a behaviour change is verified by actually starting a node, and a change to the
+  P2P part by starting two of them. Never claim a run happened without running it.
 
 ## Code conventions
 
@@ -99,9 +123,9 @@ Do not silently "clean up" these, they are existing behaviour:
 - **The type `BlockChain` lives in the namespace `BlockChain`.** The project, the assembly, the
   namespace and the central class all carry the same name, and `Program` has a static property
   `BlockChain` of type `BlockChain` on top of that. It compiles because the compiler prefers the
-  type over the namespace here, but it is worth knowing before adding a second project that has to
-  refer to both. Do not rename anything to "fix" this, the JSON that goes over the wire and the
-  article the code follows both depend on the names.
+  type over the namespace here, but it is the reason the test project aliases the type as `Chain` in
+  its `GlobalUsings.cs`. Do not rename anything to "fix" this, the JSON that goes over the wire and
+  the article the code follows both depend on the names.
 - **Process wide static state.** `P2PClient` and `P2PServer` read and replace `Program.BlockChain`
   directly instead of getting the chain passed in. That is why there can only ever be one chain per
   process and why the classes cannot be unit tested without starting a node.
@@ -113,6 +137,15 @@ Do not silently "clean up" these, they are existing behaviour:
   `Convert.ToBase64String`, and `Mine` compares the first `Difficulty` characters of that string
   against `0`. With the default difficulty `2` that is one chance in 4096 per attempt, not the 8
   bits the wording suggests. Raising the difficulty by one multiplies the work by 64.
+- **`IsValid` never checks the hash of the genesis block.** Its loop starts at index one, so the
+  first block is only covered indirectly, through the back link of its successor. A chain that holds
+  nothing but a genesis block is therefore valid with any hash at all. There is a test that pins
+  this down, it is the tutorial's behaviour and not an oversight of the test.
+- **A node that exits right after a transaction loses the broadcast.** The receiving node processes
+  the close of the connection before the last data frames, so the chain never arrives. Two nodes
+  only sync while both stay alive, which is what the two console windows in the readme do. This is
+  worth knowing before hunting for a bug in the sync logic, it is in WebSocketSharp and in the
+  send-then-close order of the client.
 - **The hash input is culture dependent and ASCII.** `CalculateHash` interpolates
   `this.TimeStamp` without a format, so the string depends on the current culture of the process,
   and it converts the result with `Encoding.ASCII`, which turns every umlaut in a name into `?`.
@@ -123,9 +156,10 @@ Do not silently "clean up" these, they are existing behaviour:
   a block and only then puts the reward transaction into the now empty queue. The reward for block
   `n` is therefore mined into block `n + 1`, and the reward for the last block of a session is
   never mined at all.
-- **`InitializeChain` does not clear the pending transactions.** It resets `Blocks` and adds a new
-  genesis block, the queue survives. In `Main` that makes no difference because it is the first
-  call, elsewhere it would.
+- **`InitializeChain` swallows queued transactions into the genesis block.** It throws away all
+  blocks and lets `CreateGenesisBlock` take over whatever sits in `PendingTransactions`, so a second
+  call turns queued transactions into the content of the new first block, mined without a reward for
+  anybody. In `Main` that makes no difference because it is the first call, elsewhere it would.
 - **`WebSocketSharp-netstandard` is a fork and version 1.0.1 is its last release.** The original
   `WebSocketSharp` has no stable release at all, only prereleases. `dotnet list package --outdated`
   reports nothing for this package because 1.0.1 really is the newest version, that is not an
