@@ -54,7 +54,11 @@ public class P2PServer : WebSocketBehavior
         if (e.Data == "Hi server.")
         {
             Console.WriteLine(e.Data);
-            this.Send("Hi client.");
+
+            if (this.State == WebSocketState.Open)
+            {
+                this.Send("Hi client.");
+            }
         }
         else
         {
@@ -75,7 +79,10 @@ public class P2PServer : WebSocketBehavior
                 Program.BlockChain = newChain;
             }
 
-            if (this.chainSynched)
+            // A client that closed its connection right after sending its chain is gone before the
+            // answer can be written. Sending anyway throws out of the message handler, which costs
+            // the remaining messages of that connection.
+            if (this.chainSynched || this.State != WebSocketState.Open)
             {
                 return;
             }

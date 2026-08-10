@@ -67,13 +67,19 @@ public class P2PClient
     }
 
     /// <summary>
-    /// Broadcasts the data.
+    /// Broadcasts the data. Servers that are not connected anymore are skipped, sending to them
+    /// would throw an <see cref="InvalidOperationException"/> and take the whole node down.
     /// </summary>
     /// <param name="data">The data.</param>
     public void Broadcast(string data)
     {
         foreach (var item in this.webSocketDictionary)
         {
+            if (item.Value.ReadyState != WebSocketState.Open)
+            {
+                continue;
+            }
+
             item.Value.Send(data);
         }
     }

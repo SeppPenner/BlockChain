@@ -54,7 +54,14 @@ public class Program
 
         if (args.Length >= 1)
         {
-            Port = int.Parse(args[0]);
+            if (int.TryParse(args[0], out var port))
+            {
+                Port = port;
+            }
+            else
+            {
+                Console.WriteLine($"{args[0]} is not a valid port, no server is started.");
+            }
         }
 
         if (args.Length >= 2)
@@ -86,11 +93,16 @@ public class Program
                     Console.WriteLine("Please enter the receiver name.");
                     var receiverName = Console.ReadLine();
                     Console.WriteLine("Please enter the amount.");
-                    var amount = Console.ReadLine();
+
+                    if (!long.TryParse(Console.ReadLine(), out var amount))
+                    {
+                        Console.WriteLine("This is not a valid amount, the transaction was dropped.");
+                        break;
+                    }
 
                     var transaction = new Transaction
                     {
-                        Amount = int.Parse(amount ?? "0"),
+                        Amount = amount,
                         FromAddress = name,
                         ToAddress = receiverName
                     };
@@ -106,9 +118,18 @@ public class Program
             }
 
             WriteOptions();
-
             var action = Console.ReadLine();
-            selection = int.Parse(action ?? "-1");
+
+            // A closed input stream never delivers a line again, the loop would spin forever.
+            if (action is null)
+            {
+                break;
+            }
+
+            if (!int.TryParse(action, out selection))
+            {
+                selection = -1;
+            }
         }
 
         Client.Close();

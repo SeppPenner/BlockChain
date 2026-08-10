@@ -50,9 +50,8 @@ public class Block
     /// <returns>The hash as BASE64 <see cref="string"/>.</returns>
     public string CalculateHash()
     {
-        var sha = SHA512.Create();
         var inputBytes = Encoding.ASCII.GetBytes($"{this.TimeStamp}-{this.PreviousHash ?? ""}-{JsonConvert.SerializeObject(this.Transactions)}-{this.Nonce}");
-        var outputBytes = sha.ComputeHash(inputBytes);
+        var outputBytes = SHA512.HashData(inputBytes);
         return Convert.ToBase64String(outputBytes);
     }
 
@@ -64,10 +63,11 @@ public class Block
     {
         var leadingZeros = new string('0', difficulty);
 
-        while (this.Hash == null || this.Hash.Substring(0, difficulty) != leadingZeros)
+        do
         {
             this.Nonce++;
             this.Hash = this.CalculateHash();
         }
+        while (!this.Hash.StartsWith(leadingZeros, StringComparison.Ordinal));
     }
 }
