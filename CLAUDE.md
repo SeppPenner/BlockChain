@@ -72,7 +72,7 @@ dotnet run --project src/BlockChain/BlockChain.csproj -- 6001 Test1
 dotnet run --project src/BlockChain/BlockChain.csproj -- 6002 Test2
 ```
 
-- Single target framework `net10.0` in both projects, no multi-targeting. `RuntimeIdentifiers` is
+- Single target framework `net11.0` in both projects, no multi-targeting. `RuntimeIdentifiers` is
   `win-x64` in the application project, see the quirks.
 - All build properties live directly in the two `.csproj` files and are duplicated there. There is
   **no** `Directory.Build.props` in this repository.
@@ -165,7 +165,7 @@ Do not silently "clean up" these, they are existing behaviour:
   reports nothing for this package because 1.0.1 really is the newest version, that is not an
   oversight.
 - **`RuntimeIdentifiers` is `win-x64` although nothing here is Windows specific.** Version 1.0.6.0
-  dropped `net9.0-windows`, `WinExe` and Windows Forms ("Moved to Linux as well.") but kept the
+  dropped `net11.0-windows`, `WinExe` and Windows Forms ("Moved to Linux as well.") but kept the
   identifier list. It only preselects what `dotnet publish -r` offers, the build and a normal
   publish work on Linux regardless.
 - **The server address is hardcoded.** `P2PServer` listens on `ws://127.0.0.1:<port>`, only the
